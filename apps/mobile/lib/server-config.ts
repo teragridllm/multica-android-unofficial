@@ -12,7 +12,8 @@
  *     and only then forwards the request to Multica, where the normal
  *     e-mail-code login takes over.
  *   - `direct` — LAN / VPN access to the server itself (e.g.
- *     `https://192.0.2.10`). No extra headers.
+ *     `https://192.0.2.10`, or an explicitly allowed LAN HTTP address).
+ *     No extra headers.
  *
  * The persisted values live in expo-secure-store (see
  * `data/server-config-store.ts`); this module only knows how to validate
@@ -57,10 +58,18 @@ export const DEFAULT_CLOUDFLARE_URL =
 /** Prefill for the direct-mode URL field (empty: the user types the LAN host). */
 export const DEFAULT_DIRECT_URL = "";
 
+/** Matches the private IP exceptions applied by the Android prebuild. */
+export const ANDROID_HTTP_HOSTS = (process.env.EXPO_PUBLIC_ANDROID_HTTP_HOSTS ?? "")
+  .split(",")
+  .map((host) => host.trim())
+  .filter(Boolean);
+
 export type ServerConfigError =
   | "url_missing"
   | "url_invalid"
   | "url_scheme"
+  | "url_https_required"
+  | "url_http_host_not_allowed"
   | "cf_client_id_missing"
   | "cf_client_secret_missing";
 
@@ -96,7 +105,10 @@ export function normalizeServerUrl(input: string): string | null {
   return `${url.protocol}//${url.host}${path}`;
 }
 
-export function validateServerConfig(draft: ServerConfigDraft): ValidationResult {
+export function validateServerConfig(
+  draft: ServerConfigDraft,
+  androidHttpHosts: readonly string[] = [],
+): ValidationResult {
   const raw = draft.baseUrl.trim();
   if (!raw) return { ok: false, error: "url_missing" };
   if (/^[a-z][a-z0-9+.-]*:\/\//i.test(raw) && !/^https?:\/\//i.test(raw)) {
@@ -104,6 +116,13 @@ export function validateServerConfig(draft: ServerConfigDraft): ValidationResult
   }
   const baseUrl = normalizeServerUrl(raw);
   if (!baseUrl) return { ok: false, error: "url_invalid" };
+
+  if (baseUrl.startsWith("http://")) {
+    if (draft.mode === "cloudflare") return { ok: false, error: "url_https_required" };
+    if (!androidHttpHosts.includes(new URL(baseUrl).hostname)) {
+      return { ok: false, error: "url_http_host_not_allowed" };
+    }
+  }
 
   if (draft.mode === "cloudflare") {
     const cfClientId = draft.cfClientId.trim();
@@ -128,9 +147,9 @@ export function validateServerConfig(draft: ServerConfigDraft): ValidationResult
  * `looksLikeAccessBlock`).
  */
 export function cfAccessHeaders(
-  config: Pick<ServerConfig, "mode" | "cfClientId" | "cfClientSecret"> | null,
+  config: ServerConfig | null,
 ): Record<string, string> {
-  if (!config || config.mode !== "cloudflare") return {};
+  if (!config || config.mode !== "cloudflare" || !config.baseUrl.startsWith("https://")) return {};
   if (!config.cfClientId || !config.cfClientSecret) return {};
   return {
     [CF_CLIENT_ID_HEADER]: config.cfClientId,

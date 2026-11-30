@@ -1,5 +1,27 @@
 import type { ExpoConfig, ConfigContext } from "expo/config";
 
+function androidHttpHosts(): string[] {
+  const hosts = (process.env.EXPO_PUBLIC_ANDROID_HTTP_HOSTS ?? "")
+    .split(",")
+    .map((host) => host.trim())
+    .filter(Boolean);
+
+  for (const host of hosts) {
+    const octets = host.split(".");
+    const isIPv4 = octets.length === 4 &&
+      octets.every((part) => /^(0|[1-9]\d{0,2})$/.test(part) && Number(part) <= 255);
+    const [first, second] = octets.map(Number);
+    const isPrivate = first === 10 ||
+      (first === 172 && second >= 16 && second <= 31) ||
+      (first === 192 && second === 168);
+    if (!isIPv4 || !isPrivate) {
+      throw new Error(`EXPO_PUBLIC_ANDROID_HTTP_HOSTS requires private IPv4 addresses (invalid: ${host})`);
+    }
+  }
+
+  return [...new Set(hosts)];
+}
+
 /**
  * Dynamic Expo config — replaces app.json so we can read APP_ENV at runtime
  * and switch bundleIdentifier / display name for dev / staging / production.
@@ -13,6 +35,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
   const env = process.env.APP_ENV ?? "development";
   const isProd = env === "production";
   const isStaging = env === "staging";
+  const httpHosts = androidHttpHosts();
 
   return {
     ...config,
@@ -133,7 +156,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       // Android: trust user-installed CAs (Local / VPN mode against a
       // self-hosted server with a private CA) and sign release builds from Gradle
       // properties supplied by scripts/build-release.sh.
-      "./plugins/with-android-network-security",
+      ["./plugins/with-android-network-security", { httpHosts }],
       "./plugins/with-release-signing",
       "./plugins/with-bundled-debug-js",
       "./plugins/with-fbjni-pin",

@@ -98,15 +98,15 @@ class InboxApi(context: Context) {
         .build()
     }
 
-    /** CF Access headers only when the request goes to the configured host. */
+    /** CF Access headers only when the request goes to the configured HTTPS host. */
     fun applyCfHeaders(b: Request.Builder, creds: Credentials, url: String) {
       if (creds.cfClientId.isEmpty() || creds.cfClientSecret.isEmpty()) return
-      val host = try {
-        java.net.URI(url).host
+      val uri = try {
+        java.net.URI(url)
       } catch (_: Exception) {
-        null
+        return
       }
-      if (host == null || host != creds.host()) return
+      if (uri.scheme != "https" || uri.host == null || uri.host != creds.host()) return
       b.header("CF-Access-Client-Id", creds.cfClientId)
       b.header("CF-Access-Client-Secret", creds.cfClientSecret)
     }

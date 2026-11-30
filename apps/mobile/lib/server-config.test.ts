@@ -87,6 +87,22 @@ describe("validateServerConfig", () => {
     ).toEqual({ ok: true, config: DIRECT });
   });
 
+  it("allows explicitly opted-in HTTP addresses in direct mode", () => {
+    const draft = { ...DIRECT, baseUrl: "http://10.0.0.42:8080/multica" };
+    expect(validateServerConfig(draft, ["10.0.0.42"])).toEqual({ ok: true, config: draft });
+    expect(validateServerConfig(draft)).toEqual({ ok: false, error: "url_http_host_not_allowed" });
+    expect(validateServerConfig(draft, ["10.0.0.43"])).toEqual({
+      ok: false,
+      error: "url_http_host_not_allowed",
+    });
+  });
+
+  it("requires HTTPS for Cloudflare even when the host is opted in for LAN HTTP", () => {
+    const draft = { ...CF, baseUrl: "http://10.0.0.42:8080" };
+    expect(validateServerConfig(draft, ["10.0.0.42"])).toEqual({ ok: false, error: "url_https_required" });
+    expect(cfAccessHeaders(draft)).toEqual({});
+  });
+
   it("reports missing, wrong-scheme and invalid URLs separately", () => {
     expect(validateServerConfig({ mode: "direct", baseUrl: "", cfClientId: "", cfClientSecret: "" })).toEqual({
       ok: false,

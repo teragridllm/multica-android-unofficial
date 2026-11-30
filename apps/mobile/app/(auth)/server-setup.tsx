@@ -6,7 +6,7 @@
  *   - Local / VPN: the server's own address, no Cloudflare headers
  *
  * Everything is kept in expo-secure-store (data/server-config-store.ts);
- * the APK ships no server address or token. A "Test connection" button
+ * no server credentials are shipped in the APK. A "Test connection" button
  * probes `/health` with the draft values so a wrong token or a missing CA
  * certificate shows up before the user even reaches the login screen.
  *
@@ -51,6 +51,7 @@ import { renewNotifySessionForConfig } from "@/lib/notify/session";
 import { useWorkspaceStore } from "@/data/workspace-store";
 import { useServerConfigStore } from "@/data/server-config-store";
 import {
+  ANDROID_HTTP_HOSTS,
   DEFAULT_CLOUDFLARE_URL,
   DEFAULT_DIRECT_URL,
   cfAccessHeaders,
@@ -71,6 +72,7 @@ import { clearClipboard, useClearClipboardPref } from "@/lib/clipboard-clear-pre
 
 const MODES: ConnectionMode[] = ["cloudflare", "direct"];
 const TEST_TIMEOUT_MS = 10_000;
+const HTTP_HOSTS = Platform.OS === "android" ? ANDROID_HTTP_HOSTS : [];
 
 type PasteTarget = "url" | "cfClientId" | "cfClientSecret";
 
@@ -229,7 +231,7 @@ export default function ServerSetup() {
   };
 
   const validated = useMemo(
-    () => validateServerConfig(withStoredSecret(draft, stored, keepStoredSecret)),
+    () => validateServerConfig(withStoredSecret(draft, stored, keepStoredSecret), HTTP_HOSTS),
     [draft, stored, keepStoredSecret],
   );
 
@@ -481,13 +483,20 @@ export default function ServerSetup() {
               status={pasteStatus.url}
               disabled={busy}
               accessibilityLabel={t("server.url_label")}
-              placeholder={t(`server.url_placeholder_${draft.mode}`)}
+              placeholder={draft.mode === "direct" && HTTP_HOSTS.length > 0
+                ? `http://${HTTP_HOSTS[0]}`
+                : t(`server.url_placeholder_${draft.mode}`)}
               value={draft.baseUrl}
               onChangeText={(text) => onPlainFieldChange("url", text)}
               keyboardType="url"
               invalid={!!error && !validated.ok && validated.error.startsWith("url")}
               returnKeyType="next"
             />
+            {draft.mode === "direct" && /^http:\/\//i.test(draft.baseUrl.trim()) && validated.ok ? (
+              <Text className="text-xs text-muted-foreground leading-4">
+                {t("server.http_hint")}
+              </Text>
+            ) : null}
           </View>
 
           {draft.mode === "cloudflare" ? (

@@ -98,7 +98,13 @@ Nothing server-specific is built into the APK. On first start the app asks for t
 
 **Test connection** calls `GET /health` on the server. Then sign in with the e-mail code.
 
-The URL must use `https://`: the app's network security config disallows cleartext HTTP.
+Use `https://` by default. For a trusted LAN or VPN, an Android build can opt specific private IPv4 addresses into HTTP through `EXPO_PUBLIC_ANDROID_HTTP_HOSTS`. Pass comma-separated IPs without schemes or ports when building. Ports are entered in the app. HTTP carries credentials and session data without encryption. Cloudflare Access always requires HTTPS.
+
+```bash
+EXPO_PUBLIC_ANDROID_HTTP_HOSTS=192.168.1.50 apps/mobile/scripts/android-build.sh debug --archs arm64-v8a
+```
+
+In that APK, choose **Local / VPN** and enter a full address such as `http://192.168.1.50:8080`. The same variable works for a signed release build.
 
 Optional at build time: `EXPO_PUBLIC_DEFAULT_SERVER_URL` prefills the URL field in Cloudflare Access mode. The server address is never taken from `EXPO_PUBLIC_API_URL`; the committed `apps/mobile/.env*` files come from upstream and do not choose a server for this app.
 

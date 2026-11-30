@@ -111,7 +111,7 @@ Updates install over the previous version as long as they are signed with the sa
 2. Tap **Test connection**. The app calls `GET /health` and tells you whether the server answered, Access blocked the request, or the host is unreachable.
 3. Sign in with the e-mail code, as in the web app.
 
-Using a private CA: install the CA certificate on the phone (Settings → Security → Encryption & credentials → Install a certificate → CA certificate). Plain HTTP is not allowed.
+Using a private CA: install the CA certificate on the phone (Settings → Security → Encryption & credentials → Install a certificate → CA certificate). HTTPS is the default. A custom Android build can [enable HTTP for specific private IPv4 addresses](apps/mobile/README.md#server-setup-in-the-app) in Local / VPN mode.
 
 You can change or forget the server later under **Settings → Server connection**. Changing the server signs you out.
 

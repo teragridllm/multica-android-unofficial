@@ -21,7 +21,7 @@ import { create } from "zustand";
 import * as SecureStore from "expo-secure-store";
 
 import type { ConnectionMode, ServerConfig } from "@/lib/server-config";
-import { cfAccessHeaders } from "@/lib/server-config";
+import { ANDROID_HTTP_HOSTS, cfAccessHeaders, validateServerConfig } from "@/lib/server-config";
 import { clearNotifySession } from "@/lib/notify/session";
 
 const KEY_MODE = "rb_server_mode";
@@ -59,12 +59,13 @@ export const useServerConfigStore = create<ServerConfigState>((set) => ({
         set({ config: null, isLoaded: true });
         return null;
       }
-      const config: ServerConfig = {
+      const result = validateServerConfig({
         mode: parsedMode,
         baseUrl: url,
-        cfClientId: parsedMode === "cloudflare" ? (cfId ?? "") : "",
-        cfClientSecret: parsedMode === "cloudflare" ? (cfSecret ?? "") : "",
-      };
+        cfClientId: cfId ?? "",
+        cfClientSecret: cfSecret ?? "",
+      }, ANDROID_HTTP_HOSTS);
+      const config = result.ok ? result.config : null;
       set({ config, isLoaded: true });
       return config;
     } catch {
