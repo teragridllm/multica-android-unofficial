@@ -649,6 +649,7 @@ export function useUpdateIssue(issueId: string) {
           description_base: _descriptionBase,
           title_base: _titleBase,
           expected_revision: _expectedRevision,
+          attachment_ids: _attachmentIds,
           ...optimisticPatch
         } = patch;
         qc.setQueryData<Issue>(key, {
@@ -690,6 +691,12 @@ export function useUpdateIssue(issueId: string) {
       qc.invalidateQueries({ queryKey: issueKeys.detail(wsId, issueId) });
       qc.invalidateQueries({ queryKey: issueKeys.myAll(wsId) });
       qc.invalidateQueries({ queryKey: issueKeys.list(wsId) });
+      // A description save can register new uploads; the markdown now
+      // references them, so the attachment list must refetch or inline
+      // images stay unresolved until a cold reload.
+      if (patch.attachment_ids && patch.attachment_ids.length > 0) {
+        qc.invalidateQueries({ queryKey: issueKeys.attachments(wsId, issueId) });
+      }
       // Parent / stage changes reorder the sub-issue lists (web does the same).
       for (const parentId of affectedParentIds(ctx?.prev?.parent_issue_id, patch)) {
         qc.invalidateQueries({ queryKey: issueKeys.children(wsId, parentId) });

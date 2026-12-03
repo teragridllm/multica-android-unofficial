@@ -2,13 +2,17 @@
  * New issue creation modal — manual only.
  *
  * Layout follows Apple Reminders / Linear iOS / Things 3: one vertical
- * scrolling form (title → description → property chips), no sticky bottom
- * toolbar. Property chips are part of the form, not pinned above keyboard.
+ * scrolling form (title → description + attachments → property chips), no
+ * sticky bottom toolbar. Property chips are part of the form, not pinned
+ * above keyboard.
  * MentionSuggestionBar floats above keyboard only when the user is mid-@.
  *
- * No markdown toolbar / upload buttons in v1: mobile users creating an
- * issue rarely format markdown, and attachment upload is deferred to a
- * later release (see plan-issue-majestic-rabin.md "skip uploads").
+ * Attachments: image / file buttons below the description stream each pick
+ * to `/api/upload-file` without issue context (the issue does not exist yet).
+ * A completed upload appends a durable markdown reference to the description
+ * — the same shape web's editor writes — and the create request binds the
+ * ids through `attachment_ids`. Uploads in flight block submit; failed chips
+ * stay visible with a retry affordance.
  *
  * Mention pipeline shares `useMentionInput` with `issue/[id]/new-comment.tsx`
  * — both surfaces produce canonical `[@name](mention://type/id)` markdown
@@ -22,6 +26,8 @@ import { SubmitIssueButton } from "@/components/issue/submit-issue-button";
 import { CreateFormAttributeRow } from "@/components/issue/create-form-attribute-row";
 import { MentionSuggestionBar } from "@/components/issue/mention-suggestion-bar";
 import { DescriptionField } from "@/components/issue/description-field";
+import { IssueAttachmentInput } from "@/components/issue/issue-attachment-input";
+import { useAttachmentUploader } from "@/components/editor/use-attachment-uploader";
 import { MOBILE_PLACEHOLDER_COLOR } from "@/components/ui/input-tokens";
 import { useCreateIssue } from "@/data/mutations/issues";
 import { useNewIssueDraftStore } from "@/data/stores/new-issue-draft-store";
@@ -61,18 +67,31 @@ export default function NewIssueModal() {
   const createIssue = useCreateIssue();
   const isSubmitting = createIssue.isPending;
 
-  const canSubmit = !isSubmitting && title.trim().length > 0;
+  // Attachments are uploaded before the issue exists; the create request
+  // binds the completed, still-referenced ids through `attachment_ids`.
+  const uploader = useAttachmentUploader({
+    setBody: description.setText,
+    enabled: !isSubmitting,
+  });
+
+  const canSubmit =
+    !isSubmitting && !uploader.uploading && title.trim().length > 0;
 
   const onSubmit = useCallback(async () => {
     const trimmedTitle = title.trim();
-    if (trimmedTitle.length === 0) return;
+    if (trimmedTitle.length === 0 || uploader.uploading) return;
     const finalDescription = description.serialize().trim();
+    // Match web: bind only completed uploads whose durable reference still
+    // exists in the body. Deleting a link in the description is how a user
+    // un-attaches a file, even if the chip is still visible.
+    const attachmentIds = uploader.completedIds(finalDescription);
     try {
       await createIssue.mutateAsync({
         title: trimmedTitle,
         description: finalDescription || undefined,
         status,
         priority,
+        ...(attachmentIds.length > 0 ? { attachment_ids: attachmentIds } : {}),
         ...(assignee
           ? { assignee_type: assignee.type, assignee_id: assignee.id }
           : {}),
@@ -94,6 +113,8 @@ export default function NewIssueModal() {
     assignee,
     dueDate,
     project,
+    uploader.uploading,
+    uploader.completedIds,
     createIssue,
     t,
   ]);
@@ -137,6 +158,10 @@ export default function NewIssueModal() {
             />
             <DescriptionField
               description={description}
+              disabled={isSubmitting}
+            />
+            <IssueAttachmentInput
+              uploader={uploader}
               disabled={isSubmitting}
             />
             <CreateFormAttributeRow />

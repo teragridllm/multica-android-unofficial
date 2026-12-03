@@ -33,7 +33,9 @@ import { useQuery } from "@tanstack/react-query";
 import { stripChannelMediaMarkers } from "@multica/core/types";
 import { Text } from "@/components/ui/text";
 import { DescriptionField } from "@/components/issue/description-field";
+import { IssueAttachmentInput } from "@/components/issue/issue-attachment-input";
 import { MentionSuggestionBar } from "@/components/issue/mention-suggestion-bar";
+import { useAttachmentUploader } from "@/components/editor/use-attachment-uploader";
 import { MOBILE_PLACEHOLDER_COLOR } from "@/components/ui/input-tokens";
 import { issueDetailOptions } from "@/data/queries/issues";
 import { useUpdateIssue } from "@/data/mutations/issues";
@@ -97,9 +99,17 @@ export default function EditIssue() {
   // Guards against a second tap while the pre-save read is in flight.
   const savingRef = useRef(false);
   const busy = update.isPending || checking;
+  // Description attachments follow the same flow as new-issue: upload first,
+  // then bind the completed ids on the next description save.
+  const uploader = useAttachmentUploader({
+    setBody: setDescriptionText,
+    // Don't upload before the server description is seeded: the seed would
+    // overwrite the just-appended markdown and orphan the chip.
+    enabled: !busy && seeded,
+  });
 
   const canSave =
-    seeded && title.trim().length > 0 && dirty && !busy;
+    seeded && title.trim().length > 0 && dirty && !busy && !uploader.uploading;
 
   const onCancel = useCallback(() => {
     if (!dirty) {
@@ -144,6 +154,10 @@ export default function EditIssue() {
       // An empty description string clears it on the server, which is what
       // the user wants after wiping the field.
       const patch = buildIssueTextUpdate(draft, againstBase);
+      const attachmentIds = uploader.completedIds(draft.description);
+      if (attachmentIds.length > 0) {
+        patch.attachment_ids = attachmentIds;
+      }
       if (Object.keys(patch).length === 0) {
         router.back();
         return;
@@ -169,7 +183,7 @@ export default function EditIssue() {
     },
     // showConflict is declared below and only reads stable setters.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [update, id, t],
+    [update, id, t, uploader.completedIds],
   );
 
   const showConflict = (
@@ -298,6 +312,10 @@ export default function EditIssue() {
                   <DescriptionField
                     description={description}
                     disabled={busy}
+                  />
+                  <IssueAttachmentInput
+                    uploader={uploader}
+                    disabled={busy || !seeded}
                   />
                 </Field>
               </>
